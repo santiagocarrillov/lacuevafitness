@@ -12,3 +12,23 @@ export function createSupabaseAdminClient() {
     { auth: { autoRefreshToken: false, persistSession: false } },
   );
 }
+
+/**
+ * Find a Supabase auth user by email. The admin SDK has no getByEmail and
+ * `listUsers()` with no arguments returns only the first 50 users, so a plain
+ * call silently misses most accounts once the project grows past that. Pages
+ * through every user instead.
+ */
+export async function findAuthUserByEmail(email: string) {
+  const admin = createSupabaseAdminClient();
+  const target = email.trim().toLowerCase();
+  const perPage = 1000;
+  for (let page = 1; page <= 50; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage });
+    if (error) throw error;
+    const match = data.users.find((u) => u.email?.toLowerCase() === target);
+    if (match) return match;
+    if (data.users.length < perPage) return null;
+  }
+  return null;
+}

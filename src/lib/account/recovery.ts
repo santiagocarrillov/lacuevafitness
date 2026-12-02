@@ -14,8 +14,10 @@ import { publicBaseUrl } from "@/lib/site-url";
  * ourselves through Resend — same transport as the web lead notification — so
  * the email is in Spanish, on our domain, and not rate-limited.
  *
- * The link points at /auth/confirm, which exchanges the hashed token for a
- * session cookie and drops the socio on the "set a new password" screen.
+ * The link points at /portal/confirmar, a button page: tapping it POSTs to
+ * /auth/confirm, which exchanges the hashed token for a session cookie and drops
+ * the socio on the "set a new password" screen. Opening the link alone spends
+ * nothing, so mail scanners (Outlook/Hotmail Safe Links) can't burn it.
  */
 
 const API_KEY = process.env.RESEND_API_KEY;
@@ -88,7 +90,7 @@ export async function createPasswordRecovery(
 
   const base = publicBaseUrl(opts.origin);
   const link =
-    `${base}/auth/confirm?token_hash=${encodeURIComponent(hashedToken)}` +
+    `${base}/portal/confirmar?token_hash=${encodeURIComponent(hashedToken)}` +
     `&type=recovery&next=${encodeURIComponent("/portal/nueva-clave")}`;
 
   if (opts.sendEmail === false) {

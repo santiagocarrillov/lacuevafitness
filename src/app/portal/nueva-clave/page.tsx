@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { portalSetPassword } from "@/lib/actions/portal-auth";
 
 /**
- * Landing screen of a recovery link. /auth/confirm already turned the emailed
+ * Where a recovery link ends up. /auth/confirm already turned the emailed
  * token into a session, so the socio just types the new password here.
  */
 export default function PortalNewPasswordPage() {
