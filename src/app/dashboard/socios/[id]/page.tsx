@@ -536,6 +536,12 @@ export default async function MemberDetailPage({
                         Asignar otro plan
                       </Link>
                       <Link
+                        href={`${base}/extender`}
+                        className="inline-flex h-8 items-center justify-center rounded-md border border-input bg-background px-3 text-sm font-medium transition hover:bg-accent"
+                      >
+                        Extender
+                      </Link>
+                      <Link
                         href={`${base}/renovar`}
                         className="inline-flex h-8 items-center justify-center rounded-md border border-input bg-background px-3 text-sm font-medium transition hover:bg-accent"
                       >
@@ -582,6 +588,12 @@ export default async function MemberDetailPage({
                         className="inline-flex h-8 items-center justify-center rounded-md border border-input bg-background px-3 text-sm font-medium transition hover:bg-accent"
                       >
                         Asignar otro plan
+                      </Link>
+                      <Link
+                        href={`${base}/extender`}
+                        className="inline-flex h-8 items-center justify-center rounded-md border border-input bg-background px-3 text-sm font-medium transition hover:bg-accent"
+                      >
+                        Extender
                       </Link>
                       <Link
                         href={`${base}/renovar`}
