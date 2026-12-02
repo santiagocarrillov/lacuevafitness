@@ -13,6 +13,7 @@ import { presetStart } from "@/lib/list-filters";
 import { getPaymentStandings, type PaymentStanding } from "@/lib/payments/standing";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createPasswordRecovery, sendPortalInviteEmail } from "@/lib/account/recovery";
+import { MAX_EXTENSION_DAYS, recordMembershipExtension } from "@/lib/memberships/extension-alert";
 
 const PAYMENT_FILTER: Record<string, PaymentStanding> = {
   al_dia: "AL_DIA",
@@ -664,6 +665,83 @@ export async function renewMembership(data: {
   revalidatePath("/dashboard/socios");
   revalidatePath(`/dashboard/socios/${data.memberId}`);
   return membership;
+}
+
+// ── Extend membership (recover days: medical rest, etc.) ────────────
+//
+// Pushes the end date of the socio's latest real membership forward by the
+// days management recognizes. Always counted from the current end date, never
+// from today: days lost while it was running get appended, so a lapsed socio
+// is not quietly given a fresh period. Every extension leaves a note and alerts
+// management (recordMembershipExtension) — it gives away free days.
+
+export async function extendMembership(data: {
+  memberId: string;
+  days: number;
+  reason: string;
+}): Promise<{ ok: true; endsAt: string } | { ok: false; error: string }> {
+  const user = await requireAuth();
+  if (!can.editMembership(user)) return { ok: false, error: "No autorizado." };
+
+  const days = Math.trunc(Number(data.days));
+  if (!Number.isFinite(days) || days < 1 || days > MAX_EXTENSION_DAYS) {
+    return { ok: false, error: `Los días deben estar entre 1 y ${MAX_EXTENSION_DAYS}.` };
+  }
+  const reason = String(data.reason ?? "").replace(/\s+/g, " ").trim();
+  if (reason.length < 10) {
+    return { ok: false, error: "Escribe el motivo (por ejemplo: reposo médico con certificado de 12 días)." };
+  }
+
+  const scope = getSedeScope(user);
+  const member = await prisma.member.findFirst({
+    where: scope
+      ? { id: data.memberId, OR: [{ sede: scope }, { secondarySede: scope }] }
+      : { id: data.memberId },
+    select: {
+      id: true, firstName: true, lastName: true,
+      memberships: {
+        where: { plan: { billingCycle: { not: "ONE_TIME" } } },
+        orderBy: { endsAt: "desc" },
+        take: 1,
+        select: { id: true, state: true, endsAt: true, plan: { select: { name: true } } },
+      },
+    },
+  });
+  if (!member) return { ok: false, error: "Socio no encontrado." };
+  const latest = member.memberships[0];
+  if (!latest) return { ok: false, error: "El socio no tiene una membresía que extender." };
+  if (latest.state !== MembershipState.ACTIVE && latest.state !== MembershipState.EXPIRED) {
+    return { ok: false, error: "Solo se extienden membresías pagadas (activas o vencidas)." };
+  }
+
+  const oldEndsAt = new Date(latest.endsAt);
+  const newEndsAt = new Date(oldEndsAt);
+  newEndsAt.setDate(newEndsAt.getDate() + days);
+
+  await prisma.membership.update({
+    where: { id: latest.id },
+    data: {
+      endsAt: newEndsAt,
+      // A lapsed membership that is valid again counts as active again.
+      ...(latest.state === MembershipState.EXPIRED && newEndsAt > new Date()
+        ? { state: MembershipState.ACTIVE }
+        : {}),
+    },
+  });
+
+  await recordMembershipExtension({
+    actor: user,
+    member,
+    planName: latest.plan.name,
+    oldEndsAt,
+    newEndsAt,
+    reason,
+    via: "extender",
+  });
+
+  revalidatePath("/dashboard/socios");
+  revalidatePath(`/dashboard/socios/${member.id}`);
+  return { ok: true, endsAt: newEndsAt.toISOString() };
 }
 
 // ── Get membership plans ────────────────────────────────────────────

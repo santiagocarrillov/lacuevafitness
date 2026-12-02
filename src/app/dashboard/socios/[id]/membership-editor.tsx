@@ -55,7 +55,11 @@ export function MembershipEditor({
     billingNote: membership.billingNote ?? "",
     startsAt: membership.startsAt.split("T")[0],
     endsAt: membership.endsAt.split("T")[0],
+    extensionReason: "",
   });
+  // Pushing the end date later gives free days: the server asks for a reason
+  // and alerts management (see recordMembershipExtension).
+  const extending = form.endsAt > membership.endsAt.split("T")[0];
 
   // Changing the plan re-derives the end date from the new plan's duration.
   function changePlan(planId: string) {
@@ -80,6 +84,10 @@ export function MembershipEditor({
       toast.error("La fecha de inicio no puede ser posterior al vencimiento.");
       return;
     }
+    if (extending && form.extensionReason.trim().length < 10) {
+      toast.error("Estás alargando el vencimiento: escribe el motivo.");
+      return;
+    }
     startTransition(async () => {
       const res = await fetch("/api/membership", {
         method: "PATCH",
@@ -93,6 +101,7 @@ export function MembershipEditor({
           billingNote: form.billingNote || null,
           startsAt: form.startsAt,
           endsAt: form.endsAt,
+          extensionReason: extending ? form.extensionReason : undefined,
         }),
       });
       if (res.ok) {
@@ -218,6 +227,19 @@ export function MembershipEditor({
           <Input type="date" value={form.endsAt} onChange={(e) => update("endsAt", e.target.value)} />
         </div>
       </div>
+      {extending && (
+        <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-2.5">
+          <Label className="text-xs">Motivo para alargar el vencimiento</Label>
+          <Input
+            placeholder="ej: reposo médico, certificado de 12 días"
+            value={form.extensionReason}
+            onChange={(e) => update("extensionReason", e.target.value)}
+          />
+          <p className="text-[10px] text-amber-800">
+            Queda una nota en la ficha y se avisa a gerencia. Para recuperar días usa «Extender».
+          </p>
+        </div>
+      )}
       <div className="flex gap-2">
         <Button size="sm" onClick={handleSave} disabled={isPending}>
           {isPending ? "Guardando…" : "Guardar"}
