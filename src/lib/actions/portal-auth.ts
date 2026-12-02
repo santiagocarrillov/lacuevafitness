@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { createSupabaseAdminClient, findAuthUserByEmail } from "@/lib/supabase/admin";
 import { prisma } from "@/lib/prisma";
 import { createPasswordRecovery, throttleRecovery } from "@/lib/account/recovery";
 
@@ -76,12 +76,18 @@ export async function portalSignUp(formData: FormData): Promise<PortalSignupResu
 
   const admin = createSupabaseAdminClient();
 
-  // Look up any existing Supabase auth user with this email — may exist from
-  // a stuck previous signup that never got confirmed.
-  const { data: existing } = await admin.auth.admin.listUsers();
-  const existingAuth = existing?.users.find(
-    (u) => u.email?.toLowerCase() === email,
-  );
+  // Look up any existing Supabase auth user with this email — it exists when a
+  // previous signup got stuck, or when an admin unlinked the account from the
+  // ficha and issued a fresh invite (unlink keeps the auth user). Must search
+  // every page: a bare listUsers() only sees the first 50 accounts, and missing
+  // the old user here made createUser fail with "already been registered".
+  let existingAuth;
+  try {
+    existingAuth = await findAuthUserByEmail(email);
+  } catch (err) {
+    console.error("[portal-auth] auth user lookup failed", err);
+    return { ok: false, error: "No se pudo crear la cuenta. Intenta de nuevo." };
+  }
 
   let supaUserId: string;
 
