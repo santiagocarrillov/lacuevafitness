@@ -69,7 +69,7 @@ export async function getMemberAnalytics(memberId: string): Promise<MemberAnalyt
       include: {
         memberships: {
           orderBy: { endsAt: "desc" },
-          take: 1,
+          include: { plan: { select: { billingCycle: true } } },
         },
       },
     }),
@@ -160,7 +160,15 @@ export async function getMemberAnalytics(memberId: string): Promise<MemberAnalyt
   }));
 
   // ── Membership status ────────────────────────────────────────────
-  const activeMembership = member.memberships[0];
+  // Same membership the ficha shows: the current ACTIVE plan (not a daily
+  // pass). Without one, the latest that wasn't canceled — a canceled annual
+  // ending in 2027 must not hide the monthly the socio renewed after it.
+  const regular = member.memberships.filter((m) => m.plan.billingCycle !== "ONE_TIME");
+  const activeMembership =
+    regular.find((m) => m.state === "ACTIVE" && m.endsAt >= now) ??
+    regular.find((m) => m.state !== "CANCELED") ??
+    member.memberships.find((m) => m.state !== "CANCELED") ??
+    member.memberships[0];
   let membershipStatus: MemberAnalytics["membershipStatus"] = "NONE";
   let daysUntilRenewal: number | null = null;
 
